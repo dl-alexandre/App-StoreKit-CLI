@@ -38,7 +38,7 @@ func newCheckUpdateCommand() *Command {
 				return err
 			}
 
-			return update.DisplayUpdate(info, version.BinaryName, format)
+			return update.DisplayUpdate(info, version.BinaryName, format, checker.Config.InstallCommand)
 		},
 	}
 
