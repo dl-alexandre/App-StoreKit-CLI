@@ -14,6 +14,7 @@ func newSubscriptionCommand() *Command {
 	}
 
 	cmd.AddCommand(newSubscriptionStatusCommand())
+	cmd.AddCommand(newSubscriptionReportCommand())
 	cmd.AddCommand(newSubscriptionExtendCommand())
 	cmd.AddCommand(newSubscriptionExtendMassCommand())
 	cmd.AddCommand(newSubscriptionExtendStatusCommand())
@@ -82,7 +83,7 @@ func newSubscriptionExtendCommand() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v1/subscriptions/extend/%s", originalTransactionID)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}
@@ -96,6 +97,7 @@ func newSubscriptionExtendCommand() *Command {
 
 func newSubscriptionExtendMassCommand() *Command {
 	var bodyPath string
+	var yes bool
 	cmd := &Command{
 		Use:   "extend-mass",
 		Short: "Extend renewal date for all active subscribers",
@@ -111,8 +113,11 @@ func newSubscriptionExtendMassCommand() *Command {
 			if err != nil {
 				return err
 			}
+			if err := requireConfirmation(app, yes, "extend subscriptions in bulk"); err != nil {
+				return err
+			}
 			path := "/inApps/v1/subscriptions/extend/mass"
-			resp, err := app.Client.Do(cmd.Context(), "POST", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "POST", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}
@@ -120,6 +125,7 @@ func newSubscriptionExtendMassCommand() *Command {
 		},
 	}
 	cmd.Flags().StringVar(&bodyPath, "body", "", "json body file path (use - for stdin)")
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm this bulk subscription change")
 	return cmd
 }
 

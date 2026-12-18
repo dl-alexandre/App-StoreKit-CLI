@@ -36,7 +36,7 @@ func newExternalSendCommand() *Command {
 				return fmt.Errorf("external purchase is unsupported for env: %s", app.Config.Environment)
 			}
 			path := "/externalPurchase/v1/reports"
-			resp, err := app.External.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.External, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}

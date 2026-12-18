@@ -16,6 +16,7 @@ func newTransactionCommand() *Command {
 
 	cmd.AddCommand(newTransactionGetCommand())
 	cmd.AddCommand(newTransactionHistoryCommand())
+	cmd.AddCommand(newTransactionInvestigateCommand())
 	cmd.AddCommand(newTransactionAppCommand())
 	cmd.AddCommand(newTransactionAppAccountTokenCommand())
 	return cmd
@@ -194,7 +195,7 @@ func newTransactionAppAccountTokenCommand() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v1/transactions/%s/appAccountToken", originalTransactionID)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}

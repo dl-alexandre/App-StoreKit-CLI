@@ -2,8 +2,6 @@ package auth
 
 import (
 	"crypto/ecdsa"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +9,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/dl-alexandre/cli-tools/appleauth"
 )
 
 type Signer struct {
@@ -64,20 +64,5 @@ func (s Signer) Token() (string, error) {
 }
 
 func parseECPrivateKey(data []byte) (*ecdsa.PrivateKey, error) {
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return nil, errors.New("invalid private key")
-	}
-
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, err
-	}
-
-	ecdsaKey, ok := key.(*ecdsa.PrivateKey)
-	if !ok {
-		return nil, errors.New("private key is not ECDSA")
-	}
-
-	return ecdsaKey, nil
+	return appleauth.ParsePrivateKey(data)
 }
