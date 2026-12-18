@@ -493,3 +493,15 @@ func NoArgs(_ *Command, args []string) error {
 	}
 	return nil
 }
+
+// DiscoveryModel uses the same dynamic grammar as Execute without running hooks.
+func DiscoveryModel() any {
+	root := newRootCommand()
+	// A leaf with no local flags keeps every persistent option in the grammar.
+	root.SetArgs([]string{"version"})
+	model, _, err := buildKongModel(root)
+	if err != nil {
+		return nil
+	}
+	return model
+}

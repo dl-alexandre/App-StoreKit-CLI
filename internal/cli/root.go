@@ -13,7 +13,7 @@ import (
 	"github.com/dl-alexandre/App-StoreKit-CLI/internal/auth"
 	"github.com/dl-alexandre/App-StoreKit-CLI/internal/config"
 	"github.com/dl-alexandre/App-StoreKit-CLI/internal/output"
-	"github.com/dl-alexandre/App-StoreKit-CLI/internal/retry"
+	"github.com/dl-alexandre/cli-tools/retry"
 )
 
 type App struct {
@@ -26,6 +26,7 @@ type App struct {
 	Timeout   time.Duration
 	Columns   []string
 	Debug     bool
+	DryRun    bool
 }
 
 type rootOptions struct {
@@ -36,6 +37,7 @@ type rootOptions struct {
 	Timeout    time.Duration
 	Columns    []string
 	Debug      bool
+	DryRun     bool
 
 	IssuerID       string
 	KeyID          string
@@ -70,7 +72,16 @@ func newRootCommand() *Command {
 			if shouldSkipAppInit(cmd) {
 				return nil
 			}
-			app, err := buildApp(cmd.Context(), opts)
+			if opts.DryRun && !isMutationCommand(cmd) {
+				return errors.New("--dry-run is only supported for mutation commands")
+			}
+			var app *App
+			var err error
+			if opts.DryRun && isMutationCommand(cmd) {
+				app, err = buildDryRunApp(opts)
+			} else {
+				app, err = buildApp(cmd.Context(), opts)
+			}
 			if err != nil {
 				return err
 			}
@@ -86,6 +97,7 @@ func newRootCommand() *Command {
 	cmd.PersistentFlags().StringVar(&opts.RequestID, "request-id", "", "request id header")
 	cmd.PersistentFlags().DurationVar(&opts.Timeout, "timeout", 30*time.Second, "request timeout")
 	cmd.PersistentFlags().BoolVar(&opts.Debug, "debug", false, "enable debug output")
+	cmd.PersistentFlags().BoolVar(&opts.DryRun, "dry-run", false, "show mutation requests without sending them")
 
 	cmd.PersistentFlags().StringVar(&opts.IssuerID, "issuer-id", "", "issuer id")
 	cmd.PersistentFlags().StringVar(&opts.KeyID, "key-id", "", "key id")
@@ -166,8 +178,10 @@ func buildApp(ctx context.Context, opts *rootOptions) (*App, error) {
 		HTTP:    httpClient,
 		Signer:  signer,
 		Retry: retry.Config{
-			MaxRetries: cfg.MaxRetries,
-			Backoff:    cfg.RetryBackoff,
+			MaxAttempts:  max(1, cfg.MaxRetries+1),
+			InitialDelay: cfg.RetryBackoff,
+			MaxDelay:     8 * time.Second,
+			Jitter:       0.2,
 		},
 		RequestID: opts.RequestID,
 		UserAgent: "ask/0.1.0",
@@ -184,8 +198,10 @@ func buildApp(ctx context.Context, opts *rootOptions) (*App, error) {
 		HTTP:    httpClient,
 		Signer:  signer,
 		Retry: retry.Config{
-			MaxRetries: cfg.MaxRetries,
-			Backoff:    cfg.RetryBackoff,
+			MaxAttempts:  max(1, cfg.MaxRetries+1),
+			InitialDelay: cfg.RetryBackoff,
+			MaxDelay:     8 * time.Second,
+			Jitter:       0.2,
 		},
 		RequestID: opts.RequestID,
 		UserAgent: "ask/0.1.0",
@@ -194,6 +210,56 @@ func buildApp(ctx context.Context, opts *rootOptions) (*App, error) {
 	}
 
 	return app, nil
+}
+
+func buildDryRunApp(opts *rootOptions) (*App, error) {
+	cfg, err := config.Load(config.Options{
+		ConfigPath: opts.ConfigPath,
+		Overrides: config.Config{
+			IssuerID:       opts.IssuerID,
+			KeyID:          opts.KeyID,
+			BundleID:       opts.BundleID,
+			PrivateKeyPath: opts.PrivateKeyPath,
+			PrivateKey:     opts.PrivateKey,
+			Environment:    opts.Environment,
+			MaxRetries:     opts.MaxRetries,
+			RetryBackoffMS: opts.RetryBackoffMS,
+			RequestTimeout: opts.Timeout,
+		},
+	})
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		environment := opts.Environment
+		if environment == "" {
+			environment = os.Getenv("ASK_ENV")
+		}
+		if environment == "" {
+			environment = "production"
+		}
+		cfg = config.Config{Environment: environment}
+	}
+	baseURL, err := resolveBaseURL(cfg.Environment)
+	if err != nil {
+		return nil, err
+	}
+	externalBaseURL, err := resolveExternalPurchaseBaseURL(cfg.Environment)
+	if err != nil {
+		return nil, err
+	}
+	return &App{
+		Config:    cfg,
+		Client:    api.Client{BaseURL: baseURL},
+		External:  api.Client{BaseURL: externalBaseURL},
+		Format:    output.Format(opts.Format),
+		JQ:        opts.JQ,
+		RequestID: opts.RequestID,
+		Timeout:   opts.Timeout,
+		Columns:   opts.Columns,
+		Debug:     opts.Debug,
+		DryRun:    true,
+	}, nil
 }
 
 func resolveBaseURL(env string) (string, error) {

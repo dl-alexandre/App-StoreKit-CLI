@@ -10,19 +10,18 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/dl-alexandre/App-StoreKit-CLI/internal/auth"
-	"github.com/dl-alexandre/App-StoreKit-CLI/internal/retry"
+	cliretry "github.com/dl-alexandre/cli-tools/retry"
 )
 
 type Client struct {
 	BaseURL   string
 	HTTP      *http.Client
 	Signer    auth.Signer
-	Retry     retry.Config
+	Retry     cliretry.Config
 	RequestID string
 	UserAgent string
 	Debug     bool
@@ -62,46 +61,53 @@ func (c Client) Do(ctx context.Context, method, path string, query map[string][]
 	if bodyBytes == nil {
 		bodyBytes = []byte{}
 	}
+	retryConfig := c.Retry
+	if retryConfig.MaxAttempts <= 0 {
+		retryConfig.MaxAttempts = 1
+	}
+	if retryConfig.InitialDelay <= 0 {
+		retryConfig.InitialDelay = 500 * time.Millisecond
+	}
+	if retryConfig.MaxDelay <= 0 {
+		retryConfig.MaxDelay = 8 * time.Second
+	}
 
-	res := retry.Do(ctx, c.Retry, func() retry.Result {
+	res := cliretry.Do(ctx, retryConfig, func(ctx context.Context) cliretry.Result[Response] {
 		req, err := c.newRequest(ctx, method, path, query, bodyBytes, contentType)
 		if err != nil {
-			return retry.Result{Err: err}
+			return cliretry.Result[Response]{Err: err}
 		}
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			c.debugf("%s %s error: %v", method, req.URL.Path, err)
-			return retry.Result{Err: err, Retry: isTemporary(err)}
+			return cliretry.Result[Response]{Err: err, Retry: retrySafeMethod(method) && isTemporary(err)}
 		}
 		defer resp.Body.Close()
 		raw, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
 			c.debugf("%s %s read error: %v", method, req.URL.Path, readErr)
-			return retry.Result{Err: readErr}
+			return cliretry.Result[Response]{Err: readErr}
 		}
 
 		parsed, _ := parseJSON(raw)
 		response := Response{Status: resp.StatusCode, Headers: resp.Header, Body: raw, JSON: parsed}
 		c.debugResponse(method, req.URL.Path, resp, response)
 		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
-			return retry.Result{
-				Err:   responseError{status: resp.StatusCode, headers: resp.Header, body: raw, json: parsed},
-				Retry: true,
-				Value: response,
-				Wait:  retryAfter(resp),
+			return cliretry.Result[Response]{
+				Err:        responseError{status: resp.StatusCode, headers: resp.Header, body: raw, json: parsed},
+				Retry:      retrySafeMethod(method),
+				Value:      response,
+				RetryAfter: retryAfter(resp),
 			}
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return retry.Result{Err: responseError{status: resp.StatusCode, headers: resp.Header, body: raw, json: parsed}, Retry: false, Value: response}
+			return cliretry.Result[Response]{Err: responseError{status: resp.StatusCode, headers: resp.Header, body: raw, json: parsed}, Retry: false, Value: response}
 		}
-		return retry.Result{Err: nil, Retry: false, Value: response}
+		return cliretry.Result[Response]{Value: response}
 	})
 
 	if res.Err == nil {
-		if response, ok := res.Value.(Response); ok {
-			return response, nil
-		}
-		return Response{}, nil
+		return res.Value, nil
 	}
 
 	if apiErr, ok := res.Err.(responseError); ok {
@@ -114,11 +120,16 @@ func (c Client) Do(ctx context.Context, method, path string, query map[string][]
 		return response, apiErr.toAPIError()
 	}
 
-	if response, ok := res.Value.(Response); ok {
-		return response, res.Err
-	}
+	return res.Value, res.Err
+}
 
-	return Response{}, res.Err
+func retrySafeMethod(method string) bool {
+	switch strings.ToUpper(method) {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	default:
+		return false
+	}
 }
 
 func (c Client) newRequest(ctx context.Context, method, path string, query map[string][]string, body []byte, contentType string) (*http.Request, error) {
@@ -241,22 +252,6 @@ func retryAfter(resp *http.Response) time.Duration {
 	if resp == nil {
 		return 0
 	}
-	value := strings.TrimSpace(resp.Header.Get("Retry-After"))
-	if value == "" {
-		return 0
-	}
-	if seconds, err := strconv.Atoi(value); err == nil {
-		if seconds <= 0 {
-			return 0
-		}
-		return time.Duration(seconds) * time.Second
-	}
-	if t, err := http.ParseTime(value); err == nil {
-		wait := time.Until(t)
-		if wait < 0 {
-			return 0
-		}
-		return wait
-	}
-	return 0
+	wait, _ := cliretry.RetryAfter(resp.Header.Get("Retry-After"))
+	return wait
 }

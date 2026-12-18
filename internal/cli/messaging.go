@@ -72,7 +72,7 @@ func newMessagingImageUploadCommand() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v1/messaging/image/%s", imageID)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, image, "image/png")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, image, "image/png")
 			if err != nil {
 				return err
 			}
@@ -86,6 +86,7 @@ func newMessagingImageUploadCommand() *Command {
 
 func newMessagingImageDeleteCommand() *Command {
 	var imageID string
+	var yes bool
 	cmd := &Command{
 		Use:   "delete",
 		Short: "Delete image",
@@ -97,8 +98,11 @@ func newMessagingImageDeleteCommand() *Command {
 			if err != nil {
 				return err
 			}
+			if err := requireConfirmation(app, yes, "delete the messaging image"); err != nil {
+				return err
+			}
 			path := fmt.Sprintf("/inApps/v1/messaging/image/%s", imageID)
-			resp, err := app.Client.Do(cmd.Context(), "DELETE", path, nil, nil, "")
+			resp, err := doMutation(cmd, app, app.Client, "DELETE", path, nil, nil, "")
 			if err != nil {
 				return err
 			}
@@ -106,6 +110,7 @@ func newMessagingImageDeleteCommand() *Command {
 		},
 	}
 	cmd.Flags().StringVar(&imageID, "image-id", "", "image identifier (UUID)")
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm deleting this image")
 	return cmd
 }
 
@@ -161,7 +166,7 @@ func newMessagingMessageUploadCommand() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v1/messaging/message/%s", messageID)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}
@@ -175,6 +180,7 @@ func newMessagingMessageUploadCommand() *Command {
 
 func newMessagingMessageDeleteCommand() *Command {
 	var messageID string
+	var yes bool
 	cmd := &Command{
 		Use:   "delete",
 		Short: "Delete message",
@@ -186,8 +192,11 @@ func newMessagingMessageDeleteCommand() *Command {
 			if err != nil {
 				return err
 			}
+			if err := requireConfirmation(app, yes, "delete the messaging message"); err != nil {
+				return err
+			}
 			path := fmt.Sprintf("/inApps/v1/messaging/message/%s", messageID)
-			resp, err := app.Client.Do(cmd.Context(), "DELETE", path, nil, nil, "")
+			resp, err := doMutation(cmd, app, app.Client, "DELETE", path, nil, nil, "")
 			if err != nil {
 				return err
 			}
@@ -195,6 +204,7 @@ func newMessagingMessageDeleteCommand() *Command {
 		},
 	}
 	cmd.Flags().StringVar(&messageID, "message-id", "", "message identifier (UUID)")
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm deleting this message")
 	return cmd
 }
 
@@ -231,7 +241,7 @@ func newMessagingDefaultConfigureCommand() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v1/messaging/default/%s/%s", productID, locale)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}
@@ -247,6 +257,7 @@ func newMessagingDefaultConfigureCommand() *Command {
 func newMessagingDefaultDeleteCommand() *Command {
 	var productID string
 	var locale string
+	var yes bool
 	cmd := &Command{
 		Use:   "delete",
 		Short: "Delete default message",
@@ -258,8 +269,11 @@ func newMessagingDefaultDeleteCommand() *Command {
 			if err != nil {
 				return err
 			}
+			if err := requireConfirmation(app, yes, "delete the default message configuration"); err != nil {
+				return err
+			}
 			path := fmt.Sprintf("/inApps/v1/messaging/default/%s/%s", productID, locale)
-			resp, err := app.Client.Do(cmd.Context(), "DELETE", path, nil, nil, "")
+			resp, err := doMutation(cmd, app, app.Client, "DELETE", path, nil, nil, "")
 			if err != nil {
 				return err
 			}
@@ -268,5 +282,6 @@ func newMessagingDefaultDeleteCommand() *Command {
 	}
 	cmd.Flags().StringVar(&productID, "product-id", "", "product id")
 	cmd.Flags().StringVar(&locale, "locale", "", "locale")
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm deleting this default configuration")
 	return cmd
 }

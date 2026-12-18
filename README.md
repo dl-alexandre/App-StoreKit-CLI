@@ -67,6 +67,7 @@ Precedence:
 ```bash
 ask transaction get --transaction-id <id>
 ask transaction history --transaction-id <id> --version v2
+ask transaction investigate --transaction-id <id>
 ask transaction app --transaction-id <id>
 ask transaction app-account-token --original-transaction-id <id> --body request.json
 ask notification history --body request.json
@@ -74,6 +75,7 @@ ask notification test
 ask notification test-status --test-notification-token <token>
 ask refund history --transaction-id <id>
 ask subscription status --transaction-id <id>
+ask subscription report --transaction-id <id>
 ask subscription extend --original-transaction-id <id> --body request.json
 ask subscription extend-mass --body request.json
 ask subscription extend-status --product-id <id> --request-id <uuid>
@@ -98,6 +100,9 @@ Common flags:
 - `--query key=value` (repeatable)
 - `--table-columns col1,col2` (table output only)
 - `--debug`
+- `--dry-run` for mutation commands (prints the request and body without loading a signing key or sending the request)
+
+Bulk subscription extensions and messaging deletes also require `--yes` for non-interactive execution. A dry run does not require `--yes`.
 
 ## Examples
 
@@ -106,6 +111,7 @@ Transactions:
 ```bash
 ask transaction get --transaction-id <id>
 ask transaction history --transaction-id <id> --version v2
+ask transaction investigate --transaction-id <id>
 ask transaction app --transaction-id <id>
 ```
 
@@ -121,6 +127,7 @@ Subscriptions:
 
 ```bash
 ask subscription status --transaction-id <id>
+ask subscription report --transaction-id <id>
 ask subscription extend --original-transaction-id <id> --body request.json
 ask subscription extend-status --product-id <id> --request-id <uuid>
 ```
@@ -144,6 +151,15 @@ Consumption:
 
 ```bash
 ask consumption send --transaction-id <id> --body request.json
+```
+
+`transaction investigate` combines single-transaction info, all pages of transaction history, and refund history. `subscription report` combines current status with the customer's full transaction lifecycle. Both include Apple's original signed payloads, decoded JWS payloads, and an `events` array with transaction IDs, products, purchase/expiry/revocation dates, and environment in ascending history order. `signatureVerification` is `not-performed` because this CLI does not verify Apple's signing certificate chain. Only safe read requests are automatically retried; mutation requests are sent once.
+
+Dry-run a bulk action without a key or a network request:
+
+```bash
+ask --dry-run subscription extend-mass --body request.json
+ask subscription extend-mass --body request.json --yes
 ```
 
 External purchases:

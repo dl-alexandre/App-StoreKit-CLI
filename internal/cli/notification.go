@@ -62,7 +62,7 @@ func newNotificationTestCommand() *Command {
 				return err
 			}
 			path := "/inApps/v1/notifications/test"
-			resp, err := app.Client.Do(cmd.Context(), "POST", path, nil, nil, "")
+			resp, err := doMutation(cmd, app, app.Client, "POST", path, nil, nil, "")
 			if err != nil {
 				return err
 			}

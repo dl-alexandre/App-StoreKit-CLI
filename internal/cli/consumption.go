@@ -38,7 +38,7 @@ func newConsumptionSendCommand() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v2/transactions/consumption/%s", transactionID)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}
@@ -72,7 +72,7 @@ func newConsumptionSendV1Command() *Command {
 				return err
 			}
 			path := fmt.Sprintf("/inApps/v1/transactions/consumption/%s", transactionID)
-			resp, err := app.Client.Do(cmd.Context(), "PUT", path, nil, body, "application/json")
+			resp, err := doMutation(cmd, app, app.Client, "PUT", path, nil, body, "application/json")
 			if err != nil {
 				return err
 			}

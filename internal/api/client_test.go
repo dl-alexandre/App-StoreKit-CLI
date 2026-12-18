@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/dl-alexandre/App-StoreKit-CLI/internal/auth"
-	"github.com/dl-alexandre/App-StoreKit-CLI/internal/retry"
+	"github.com/dl-alexandre/cli-tools/retry"
 )
 
 func TestClientRetryAfter(t *testing.T) {
@@ -38,8 +38,8 @@ func TestClientRetryAfter(t *testing.T) {
 		HTTP:    server.Client(),
 		Signer:  signer,
 		Retry: retry.Config{
-			MaxRetries: 1,
-			Backoff:    10 * time.Millisecond,
+			MaxAttempts:  2,
+			InitialDelay: 10 * time.Millisecond,
 		},
 	}
 
@@ -128,10 +128,54 @@ func TestClientDoesNotRetryClientError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := Client{BaseURL: server.URL, HTTP: server.Client(), Signer: newTestSigner(t), Retry: retry.Config{MaxRetries: 3, Backoff: time.Millisecond}}
+	client := Client{BaseURL: server.URL, HTTP: server.Client(), Signer: newTestSigner(t), Retry: retry.Config{MaxAttempts: 4, InitialDelay: time.Millisecond}}
 	_, err := client.Do(context.Background(), http.MethodGet, "/inApps/v1/test", nil, nil, "")
 	if err == nil || requests != 1 {
 		t.Fatalf("Do() error = %v, requests = %d; want one 403 request", err, requests)
+	}
+}
+
+func TestClientDoesNotRetryMutationServerError(t *testing.T) {
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"errorCode":"TEMPORARY"}`))
+	}))
+	defer server.Close()
+
+	client := Client{BaseURL: server.URL, HTTP: server.Client(), Signer: newTestSigner(t), Retry: retry.Config{MaxAttempts: 4, InitialDelay: time.Millisecond}}
+	_, err := client.Do(context.Background(), http.MethodPost, "/inApps/v1/test", nil, []byte(`{}`), "application/json")
+	if err == nil || requests != 1 {
+		t.Fatalf("Do() error = %v, requests = %d; want one POST request", err, requests)
+	}
+}
+
+func TestClientDefaultsToOneAttempt(t *testing.T) {
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	client := Client{BaseURL: server.URL, HTTP: server.Client(), Signer: newTestSigner(t)}
+	_, err := client.Do(context.Background(), http.MethodGet, "/inApps/v1/test", nil, nil, "")
+	if err == nil || requests != 1 {
+		t.Fatalf("Do() error = %v, requests = %d; want one request with default config", err, requests)
+	}
+}
+
+func TestRetrySafeMethod(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodOptions} {
+		if !retrySafeMethod(method) {
+			t.Errorf("retrySafeMethod(%q) = false, want true", method)
+		}
+	}
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		if retrySafeMethod(method) {
+			t.Errorf("retrySafeMethod(%q) = true, want false", method)
+		}
 	}
 }
 
