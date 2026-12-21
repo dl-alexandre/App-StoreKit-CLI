@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/dl-alexandre/cli-tools v0.1.1
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/itchyny/gojq v0.12.20
+	github.com/itchyny/gojq v0.12.21
 	github.com/jedib0t/go-pretty/v6 v6.9.6
 	github.com/spf13/viper v1.21.0
 	gopkg.in/yaml.v3 v3.0.1
